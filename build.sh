@@ -3,7 +3,13 @@
 SECONDS=0
 ZIPNAME="Neophyte-Silent-Q-Ginkgo-$(TZ=Asia/Jakarta date +"%Y%m%d-%H%M").zip"
 TC_DIR="$(pwd)/../tc/"
-CLANG_DIR="${TC_DIR}clang"
+# AOSP Clang from the official AOSP prebuilts repo (rolling release).
+# Override examples:  CLANG_REV=clang-r547379 ./build.sh
+#                     CLANG_URL=file:///path/to/clang.tar.gz ./build.sh
+CLANG_REV="${CLANG_REV:-clang-r614150}"
+CLANG_BRANCH="${CLANG_BRANCH:-main}"
+CLANG_URL="${CLANG_URL:-https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${CLANG_BRANCH}/${CLANG_REV}.tar.gz}"
+CLANG_DIR="${TC_DIR}${CLANG_REV}"
 GCC_64_DIR="${TC_DIR}aarch64-linux-android-4.9"
 GCC_32_DIR="${TC_DIR}arm-linux-androideabi-4.9"
 AK3_DIR="$(pwd)/AnyKernel3"
@@ -47,11 +53,16 @@ Device: <b>Redmi Note 8 (Ginkgo)</b>
 Time: <code>$(date)</code>"
 
 # ===== CLANG =====
-if ! [ -d "${CLANG_DIR}" ]; then
-tg_msg "⚙️ Cloning Clang..."
-git clone --depth=1 https://gitlab.com/nekoprjkt/aosp-clang ${CLANG_DIR} || {
-tg_msg "❌ <b>Failed cloning Clang</b>"
-}
+if ! [ -x "${CLANG_DIR}/bin/clang" ]; then
+tg_msg "⚙️ Downloading AOSP Clang (${CLANG_REV})..."
+rm -rf "${CLANG_DIR}"
+mkdir -p "${CLANG_DIR}"
+if ! curl -fL --retry 3 "${CLANG_URL}" | tar -xz -C "${CLANG_DIR}" || ! [ -x "${CLANG_DIR}/bin/clang" ]; then
+tg_msg "❌ <b>Failed downloading Clang</b> (${CLANG_REV})"
+echo "Failed to download/extract ${CLANG_URL}" >&2
+rm -rf "${CLANG_DIR}"
+exit 1
+fi
 fi
 
 # ===== GCC 64 =====
