@@ -64,6 +64,7 @@
 #include <linux/vmalloc.h>
 
 #include <linux/uaccess.h>
+#include <linux/game_mode.h>
 #include <asm/mmu_context.h>
 #include <asm/tlb.h>
 
@@ -1261,6 +1262,7 @@ void __set_task_comm(struct task_struct *tsk, const char *buf, bool exec)
 	strlcpy(tsk->comm, buf, sizeof(tsk->comm));
 	task_unlock(tsk);
 	perf_event_comm(tsk, exec);
+	game_mode_note_comm(tsk, buf);
 }
 
 /*

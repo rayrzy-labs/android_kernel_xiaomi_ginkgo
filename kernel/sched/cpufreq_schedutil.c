@@ -20,6 +20,7 @@
 #include <linux/battery_saver.h>
 #include <linux/binfmts.h>
 #include "sched.h"
+#include <linux/game_mode.h>
 
 #define SUGOV_KTHREAD_PRIORITY	50
 #define UP_RATE_LIMIT_US		(5000)
@@ -138,6 +139,7 @@ static bool sugov_up_down_rate_limit(struct sugov_policy *sg_policy, u64 time,
 	delta_ns = time - sg_policy->last_freq_update_time;
 
 	if (next_freq > sg_policy->next_freq &&
+	    !game_mode_active() &&
 	    delta_ns < sg_policy->up_rate_delay_ns)
 		return true;
 
@@ -230,7 +232,9 @@ static unsigned int get_next_freq(struct sugov_policy *sg_policy,
 	unsigned int freq = arch_scale_freq_invariant() ?
 				policy->cpuinfo.max_freq : policy->cur;
 
-	freq = (freq + (freq >> 2)) * util / max;
+	/* 1.25x headroom; 1.375x while a game is in the foreground */
+	freq = (freq + (freq >> 2) + (game_mode_active() ? freq >> 3 : 0)) *
+		util / max;
 
 	if (freq == sg_policy->cached_raw_freq && !sg_policy->need_freq_update)
 		return sg_policy->next_freq;

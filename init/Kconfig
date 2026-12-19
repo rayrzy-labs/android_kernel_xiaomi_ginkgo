@@ -1158,6 +1158,21 @@ config STUNE_ASSIST
 
 	  If unsure, say N.
 
+config GAME_MODE
+	bool "Automatic game mode"
+	depends on CPU_FREQ_GOV_SCHEDUTIL && MSM_PM && DRM_MSM
+	help
+	  While a Unity-based game is the foreground app and the screen is
+	  on, stop forcing the deepest cluster idle state and let schedutil
+	  ramp frequency up without its up-rate limit and with a little more
+	  headroom. Everything is restored when the game leaves the
+	  foreground or the screen turns off, so daily use keeps its
+	  power-saving defaults.
+
+	  Runtime switch: /sys/module/game_mode/parameters/enable
+
+	  If unsure, say N.
+
 config CPUSET_ASSIST
 	bool "Cpuset configuration helper"
 	depends on CPUSETS

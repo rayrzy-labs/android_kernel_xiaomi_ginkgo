@@ -105,6 +105,7 @@
 #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 #include <linux/susfs_def.h>
 #endif
+#include <linux/game_mode.h>
 
 #include "../../lib/kstrtox.h"
 
@@ -1117,6 +1118,7 @@ static int __set_oom_adj(struct file *file, int oom_adj, bool legacy)
 		rcu_read_unlock();
 		mmdrop(mm);
 	}
+	game_mode_oom_adj(task, oom_adj);
 err_unlock:
 	mutex_unlock(&oom_adj_mutex);
 	put_task_struct(task);

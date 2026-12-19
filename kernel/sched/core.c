@@ -35,6 +35,7 @@
 
 #include <asm/switch_to.h>
 #include <linux/msm_rtb.h>
+#include <linux/game_mode.h>
 #include <asm/tlb.h>
 #ifdef CONFIG_PARAVIRT
 #include <asm/paravirt.h>
@@ -5182,7 +5183,7 @@ out_unlock:
 	return retval;
 }
 
-static bool task_is_unity_game(struct task_struct *p)
+bool task_is_unity_game(struct task_struct *p)
 {
 	struct task_struct *t;
 	bool ret = false;

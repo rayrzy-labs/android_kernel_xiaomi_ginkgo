@@ -134,6 +134,11 @@ void lpm_cluster_use_deepest_state(bool enable)
 	cluster_use_deepest_state = enable;
 }
 
+bool lpm_cluster_deepest_state_enabled(void)
+{
+	return cluster_use_deepest_state;
+}
+
 static uint32_t least_cluster_latency(struct lpm_cluster *cluster,
 					struct latency_level *lat_level)
 {
