@@ -13,11 +13,14 @@ DEFCONFIG="vendor/ginkgo_defconfig"
 export TZ=Asia/Jakarta
 
 # ===== TELEGRAM CONFIG =====
-BOT_TOKEN="8338188311:AAFgWEjptCCroGaaYd9oSLgGMNeu_D0pip0"
-CHAT_ID="-1002001516627"
+# Optional: export TG_BOT_TOKEN and TG_CHAT_ID to get Telegram notifications.
+# When unset, every tg_* call is a no-op (nothing is sent anywhere).
+BOT_TOKEN="${TG_BOT_TOKEN:-}"
+CHAT_ID="${TG_CHAT_ID:-}"
 API_URL="https://api.telegram.org/bot${BOT_TOKEN}"
 
 tg_msg() {
+[ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
 curl -s -X POST "${API_URL}/sendMessage" \
 -d chat_id="${CHAT_ID}" \
 -d text="$1" \
@@ -25,6 +28,7 @@ curl -s -X POST "${API_URL}/sendMessage" \
 }
 
 tg_file() {
+[ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
 curl -s -X POST "${API_URL}/sendDocument" \
 -F chat_id="${CHAT_ID}" \
 -F document=@"$1" \
@@ -32,7 +36,7 @@ curl -s -X POST "${API_URL}/sendDocument" \
 }
 
 # ===== ENV =====
-export PATH="$CLANG_DIR/bin:$PATH"
+export PATH="$CLANG_DIR/bin:$GCC_64_DIR/bin:$GCC_32_DIR/bin:$PATH"
 export LD_LIBRARY_PATH="$CLANG_DIR/lib:$LD_LIBRARY_PATH"
 export KBUILD_BUILD_VERSION="1"
 export LOCALVERSION
