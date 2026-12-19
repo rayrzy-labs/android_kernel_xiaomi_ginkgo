@@ -569,9 +569,7 @@ static inline void file_pos_write(struct file *file, loff_t pos)
 }
 
 #ifdef CONFIG_KSU
-extern bool ksu_vfs_read_hook __read_mostly;
-extern int ksu_handle_sys_read(unsigned int fd, char __user **buf_ptr,
-			size_t *count_ptr);
+extern void ksu_handle_sys_read(unsigned int fd);
 #endif
 
 SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
@@ -582,8 +580,7 @@ SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
 	if (f.file) {
 		loff_t pos = file_pos_read(f.file);
 #ifdef CONFIG_KSU
-		if (unlikely(ksu_vfs_read_hook)) 
-			ksu_handle_sys_read(fd, &buf, &count);
+		ksu_handle_sys_read(fd);
 #endif
 		ret = vfs_read(f.file, buf, count, &pos);
 		if (ret >= 0)
