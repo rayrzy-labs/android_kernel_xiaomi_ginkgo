@@ -11,7 +11,12 @@
 // 4: add KSU_GET_INFO_FLAG_BUNDLED
 // 5: add EVENT_SERVICES with a start/skip result
 // 6: add KSU_IOCTL_LOOKUP_SYMBOLS and KSU_GET_INFO_FLAG_PREINIT; modules.rc and preinit may live under /metadata/vold/ksu
-#define KERNEL_SU_UAPI_VERSION 6
+// Report 5, not 6: the latest stable managers (v3.4.1/v3.4.2) only speak
+// UAPI 5 and show "manager version too low" against a UAPI 6 driver. Nothing
+// from 6 is used here: KSU_GET_INFO_FLAG_PREINIT is never set, and
+// KSU_IOCTL_LOOKUP_SYMBOLS stays available but unused by a UAPI 5 ksud.
+// Bump back to 6 once a stable manager with UAPI 6 is released.
+#define KERNEL_SU_UAPI_VERSION 5
 
 /* Magic numbers for reboot hook to install fd */
 #define KSU_INSTALL_MAGIC1 0xDEADBEEF
