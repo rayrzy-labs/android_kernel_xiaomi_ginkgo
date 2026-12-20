@@ -15,6 +15,8 @@ CLANG_DIR="${TC_DIR}${CLANG_REV}"
 GCC_64_DIR="${TC_DIR}aarch64-linux-android-4.9"
 GCC_32_DIR="${TC_DIR}arm-linux-androideabi-4.9"
 AK3_DIR="$(pwd)/AnyKernel3"
+AK3_REPO="${AK3_REPO:-https://github.com/rayrzy-labs/AnyKernel3}"
+AK3_BRANCH="${AK3_BRANCH:-master}"
 DEFCONFIG="vendor/ginkgo_defconfig"
 # Clang 21+ errors out (-Werror) on code that 4.14 has always had, e.g. the
 # uninitialized __dummy2 in typecheck(). Not needed for Clang 17, but harmless
@@ -133,7 +135,7 @@ tg_msg "✅ <b>Build Success</b>
 Zipping kernel..."
 
 if [ ! -d "$AK3_DIR" ]; then
-git clone -q https://github.com/neophyteprjkt/AnyKernel3 "$AK3_DIR" || {
+git clone -q -b "$AK3_BRANCH" "$AK3_REPO" "$AK3_DIR" || {
 tg_msg "❌ Failed cloning AnyKernel3"
 exit 1
 }
@@ -144,7 +146,7 @@ cp out/arch/arm64/boot/dtbo.img "$AK3_DIR"
 
 rm -f ./Neophyte-*.zip
 cd "$AK3_DIR"
-git checkout main &> /dev/null
+git checkout "$AK3_BRANCH" &> /dev/null
 zip -r9 "../$ZIPNAME" * -x '*.git*' README.md '*placeholder'
 cd ..
 
