@@ -54,6 +54,8 @@ curl -s -X POST "${API_URL}/sendDocument" \
 export PATH="$CLANG_DIR/bin:$GCC_64_DIR/bin:$GCC_32_DIR/bin:$PATH"
 export LD_LIBRARY_PATH="$CLANG_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export KBUILD_BUILD_VERSION="1"
+export KBUILD_BUILD_USER="rzy"
+export KBUILD_BUILD_HOST="capyz"
 export LOCALVERSION
 
 # ===== START NOTIF =====
