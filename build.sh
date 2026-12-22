@@ -109,7 +109,11 @@ exit 1
 fi
 
 mkdir -p out
-make O=out ARCH=arm64 "$DEFCONFIG" || {
+make O=out ARCH=arm64 CC=clang LD=ld.lld \
+CROSS_COMPILE=aarch64-linux-android- \
+CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+CLANG_TRIPLE=aarch64-linux-gnu- \
+"$DEFCONFIG" || {
 tg_msg "❌ <b>Defconfig failed</b> (${DEFCONFIG})"
 exit 1
 }
@@ -150,7 +154,6 @@ fi
 cp out/arch/arm64/boot/Image.gz-dtb "$AK3_DIR"
 cp out/arch/arm64/boot/dtbo.img "$AK3_DIR"
 
-rm -f ./Neophyte-*.zip
 cd "$AK3_DIR" || exit 1
 git checkout "$AK3_BRANCH" &> /dev/null
 zip -r9 "../$ZIPNAME" * -x '*.git*' README.md '*placeholder' || {
