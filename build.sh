@@ -156,6 +156,9 @@ cd ..
 tg_file "$ZIPNAME" "📦 Kernel Build Finished
 ⏱ Time: $((SECONDS / 60))m $((SECONDS % 60))s"
 
+# ===== SEND LOG =====
+tg_file log.txt "📄 Build Log (success)"
+
 rm -rf "$AK3_DIR"
 rm -rf out/arch/arm64/boot
 else
