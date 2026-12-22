@@ -21,11 +21,6 @@ AK3_DIR="$(pwd)/AnyKernel3"
 AK3_REPO="${AK3_REPO:-https://github.com/rayrzy-labs/AnyKernel3}"
 AK3_BRANCH="${AK3_BRANCH:-master}"
 DEFCONFIG="vendor/ginkgo_defconfig"
-# Clang 21+ errors out (-Werror) on code that 4.14 has always had, e.g. the
-# uninitialized __dummy2 in typecheck(). Not needed for Clang 17, but harmless
-# there (-Wno-unknown-warning-option) and it keeps newer CLANG_REVs working.
-# Override:  KCFLAGS_EXTRA="" ./build.sh
-KCFLAGS_EXTRA="${KCFLAGS_EXTRA--Wno-default-const-init-var-unsafe -Wno-unknown-warning-option}"
 
 # ===== Set timezone =====
 export TZ=Asia/Jakarta
@@ -132,7 +127,6 @@ STRIP=llvm-strip \
 CROSS_COMPILE=aarch64-linux-android- \
 CROSS_COMPILE_ARM32=arm-linux-androideabi- \
 CLANG_TRIPLE=aarch64-linux-gnu- \
-KCFLAGS="${KCFLAGS_EXTRA}" \
 Image.gz-dtb \
 dtbo.img 2>&1 | tee "$LOG_FILE"
 BUILD_RC=${PIPESTATUS[0]}
