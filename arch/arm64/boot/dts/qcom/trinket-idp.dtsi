@@ -178,7 +178,7 @@
 	qcom,hold-soc-while-full;
 	qcom,linearize-soc;
 	qcom,qg-use-s7-ocv;
-	qcom,cl-disable = <1>;
+	qcom,cl-feedback-on;
 };
 
 &pmi632_charger {
