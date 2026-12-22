@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 #
 SECONDS=0
-ZIPNAME="Neophyte-Silent-Q-Ginkgo-$(TZ=Asia/Jakarta date +"%Y%m%d-%H%M").zip"
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+BUILD_DATE="$(TZ=Asia/Jakarta date +"%Y%m%d-%H%M")"
+ZIPNAME="Neophyte-Silent-Q-Ginkgo-${BUILD_DATE}.zip"
+LOG_FILE="log-${BUILD_DATE}.txt"
 TC_DIR="$(pwd)/../tc/"
 # AOSP Clang from the official AOSP prebuilts repo, pinned to Clang 17.0.4
 # (clang-r498229b, the last 17.x). "main" only carries the newest revisions,
@@ -36,7 +39,7 @@ API_URL="https://api.telegram.org/bot${BOT_TOKEN}"
 
 tg_msg() {
 [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
-curl -s -X POST "${API_URL}/sendMessage" \
+curl -fsS -X POST "${API_URL}/sendMessage" \
 -d chat_id="${CHAT_ID}" \
 -d text="$1" \
 -d parse_mode=HTML > /dev/null
@@ -44,7 +47,7 @@ curl -s -X POST "${API_URL}/sendMessage" \
 
 tg_file() {
 [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
-curl -s -X POST "${API_URL}/sendDocument" \
+curl -fsS -X POST "${API_URL}/sendDocument" \
 -F chat_id="${CHAT_ID}" \
 -F document=@"$1" \
 -F caption="$2" > /dev/null
@@ -118,7 +121,6 @@ ARCH=arm64 \
 CC=clang \
 LD=ld.lld \
 AR=llvm-ar \
-AS=llvm-as \
 NM=llvm-nm \
 OBJCOPY=llvm-objcopy \
 OBJDUMP=llvm-objdump \
@@ -128,7 +130,7 @@ CROSS_COMPILE_ARM32=arm-linux-androideabi- \
 CLANG_TRIPLE=aarch64-linux-gnu- \
 KCFLAGS="${KCFLAGS_EXTRA}" \
 Image.gz-dtb \
-dtbo.img 2>&1 | tee log.txt
+dtbo.img 2>&1 | tee "$LOG_FILE"
 BUILD_RC=${PIPESTATUS[0]}
 
 # ===== CHECK RESULT =====
@@ -136,20 +138,25 @@ if [ "${BUILD_RC}" -eq 0 ] && [ -f "out/arch/arm64/boot/Image.gz-dtb" ] && [ -f 
 tg_msg "✅ <b>Build Success</b>
 Zipping kernel..."
 
+AK3_CLONED=0
 if [ ! -d "$AK3_DIR" ]; then
 git clone -q -b "$AK3_BRANCH" "$AK3_REPO" "$AK3_DIR" || {
 tg_msg "❌ Failed cloning AnyKernel3"
 exit 1
 }
+AK3_CLONED=1
 fi
 
 cp out/arch/arm64/boot/Image.gz-dtb "$AK3_DIR"
 cp out/arch/arm64/boot/dtbo.img "$AK3_DIR"
 
 rm -f ./Neophyte-*.zip
-cd "$AK3_DIR"
+cd "$AK3_DIR" || exit 1
 git checkout "$AK3_BRANCH" &> /dev/null
-zip -r9 "../$ZIPNAME" * -x '*.git*' README.md '*placeholder'
+zip -r9 "../$ZIPNAME" * -x '*.git*' README.md '*placeholder' || {
+tg_msg "❌ <b>Zipping failed</b>"
+exit 1
+}
 cd ..
 
 # ===== SEND ZIP =====
@@ -157,13 +164,13 @@ tg_file "$ZIPNAME" "📦 Kernel Build Finished
 ⏱ Time: $((SECONDS / 60))m $((SECONDS % 60))s"
 
 # ===== SEND LOG =====
-tg_file log.txt "📄 Build Log (success)"
+tg_file "$LOG_FILE" "✅ Build Success - ${BUILD_DATE} WIB"
 
-rm -rf "$AK3_DIR"
+[ "$AK3_CLONED" -eq 1 ] && rm -rf "$AK3_DIR"
 rm -rf out/arch/arm64/boot
 else
 tg_msg "❌ <b>Build Failed</b>"
-tg_file log.txt "❌ Build Failed (make exit code ${BUILD_RC})"
+tg_file "$LOG_FILE" "❌ Build Failed - ${BUILD_DATE} WIB (make exit code ${BUILD_RC})"
 exit 1
 fi
 
