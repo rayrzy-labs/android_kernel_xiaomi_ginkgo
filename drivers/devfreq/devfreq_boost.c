@@ -9,6 +9,7 @@
 #include <linux/devfreq_boost.h>
 #include <linux/input.h>
 #include <linux/kthread.h>
+#include <linux/moduleparam.h>
 #include <linux/msm_drm_notify.h>
 #include <linux/slab.h>
 #include <uapi/linux/sched/types.h>
@@ -33,7 +34,28 @@ struct df_boost_drv {
 	struct boost_dev devices[DEVFREQ_MAX];
 	struct notifier_block msm_drm_notif;
 	unsigned long last_input_jiffies;
+	unsigned long last_commit_jiffies;
 };
+
+/*
+ * Runtime tunables: /sys/module/devfreq_boost/parameters/
+ *   input_boost_ms     how long a touch/input event keeps the DDR floor up
+ *   boost_freq_override DDR floor while boosted (0 = CONFIG default)
+ *   atomic_mode        display-commit boost: 0 off, 1 once after an idle gap,
+ *                      2 on every commit (previous behaviour)
+ *   atomic_gap_ms      idle gap that counts as "start of an animation" (mode 1)
+ *   atomic_boost_ms    boost length for that first commit (mode 1)
+ */
+static unsigned int input_boost_ms = CONFIG_DEVFREQ_INPUT_BOOST_DURATION_MS;
+static unsigned long boost_freq_override;
+static unsigned int atomic_mode = 1;
+static unsigned int atomic_gap_ms = 100;
+static unsigned int atomic_boost_ms = 400;
+module_param(input_boost_ms, uint, 0644);
+module_param(boost_freq_override, ulong, 0644);
+module_param(atomic_mode, uint, 0644);
+module_param(atomic_gap_ms, uint, 0644);
+module_param(atomic_boost_ms, uint, 0644);
 
 static void devfreq_input_unboost(struct work_struct *work);
 static void devfreq_max_unboost(struct work_struct *work);
@@ -55,24 +77,55 @@ static struct df_boost_drv df_boost_drv_g __read_mostly = {
 		       CONFIG_DEVFREQ_CPU_CPU_DDR_BW_BOOST_FREQ)
 };
 
-static void __devfreq_boost_kick(struct boost_dev *b)
+static void __devfreq_boost_kick_ms(struct boost_dev *b, unsigned int ms)
 {
-	if (!READ_ONCE(b->df) || test_bit(SCREEN_OFF, &b->state) || is_battery_saver_on())
+	if (!ms || !READ_ONCE(b->df) || test_bit(SCREEN_OFF, &b->state) ||
+	    is_battery_saver_on())
 		return;
 
 	set_bit(INPUT_BOOST, &b->state);
 	if (!mod_delayed_work(system_unbound_wq, &b->input_unboost,
-		msecs_to_jiffies(CONFIG_DEVFREQ_INPUT_BOOST_DURATION_MS))) {
+		msecs_to_jiffies(ms))) {
 		/* Set the bit again in case we raced with the unboost worker */
 		set_bit(INPUT_BOOST, &b->state);
 		wake_up(&b->boost_waitq);
 	}
 }
 
+static void __devfreq_boost_kick(struct boost_dev *b)
+{
+	__devfreq_boost_kick_ms(b, READ_ONCE(input_boost_ms));
+}
+
 void devfreq_boost_kick(enum df_device device)
 {
 	struct df_boost_drv *d = &df_boost_drv_g;
 
+	__devfreq_boost_kick(&d->devices[device]);
+}
+
+/*
+ * Called for every non-test atomic display commit. Re-arming the boost on each
+ * frame pins the DDR floor for as long as anything on screen animates (video,
+ * feeds), which costs power without helping. Mode 1 boosts once when an
+ * animation starts after an idle gap and lets the bandwidth governor take over.
+ */
+void devfreq_boost_kick_commit(enum df_device device)
+{
+	struct df_boost_drv *d = &df_boost_drv_g;
+	unsigned long now = jiffies, last = READ_ONCE(d->last_commit_jiffies);
+	unsigned int mode = READ_ONCE(atomic_mode);
+
+	WRITE_ONCE(d->last_commit_jiffies, now);
+	if (!mode)
+		return;
+	if (mode == 1) {
+		if (time_before(now, last + msecs_to_jiffies(READ_ONCE(atomic_gap_ms))))
+			return;
+		__devfreq_boost_kick_ms(&d->devices[device],
+					READ_ONCE(atomic_boost_ms));
+		return;
+	}
 	__devfreq_boost_kick(&d->devices[device]);
 }
 
@@ -157,8 +210,10 @@ static void devfreq_update_boosts(struct boost_dev *b, unsigned long state)
 		df->min_freq = df->profile->freq_table[0];
 		df->max_boost = false;
 	} else {
+		unsigned long bf = READ_ONCE(boost_freq_override) ?: b->boost_freq;
+
 		df->min_freq = state & BIT(INPUT_BOOST) ?
-			       min(b->boost_freq, df->max_freq) :
+			       min(bf, df->max_freq) :
 			       df->profile->freq_table[0];
 		df->max_boost = state & BIT(MAX_BOOST);
 	}
