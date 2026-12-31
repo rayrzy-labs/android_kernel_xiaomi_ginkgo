@@ -206,10 +206,6 @@ static int apply_kernelsu_rules_fn(void *ptr)
     // Allow system server kill su process
     ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "getpgid");
     ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "sigkill");
-#ifdef CONFIG_KSU_SUSFS
-    // allow zygote to umount (used by susfs umount for zygote children)
-    ksu_allow(db, "zygote", "labeledfs", "filesystem", "unmount");
-#endif
 
     return 0;
 }
@@ -277,6 +273,9 @@ out_reset_avc:
 	smp_mb();
 	reset_avc_cache();
 #endif
+#ifdef CONFIG_KSU_SUSFS
+	susfs_set_batch_sid();
+#endif // #ifdef CONFIG_KSU_SUSFS
 }
 
 #define KSU_SEPOLICY_MAX_BATCH_SIZE (8U * 1024U * 1024U)

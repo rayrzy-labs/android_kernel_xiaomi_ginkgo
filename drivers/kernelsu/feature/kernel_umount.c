@@ -21,14 +21,10 @@
 #include "runtime/ksud_boot.h"
 #include "ksu.h"
 #include "compat/kernel_compat.h"
-#ifdef CONFIG_KSU_SUSFS
-#include <linux/susfs.h>
-#include "feature/susfs_compat.h"
-#endif
 
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-extern void susfs_run_sus_path_loop(uid_t uid);
-#endif
+#ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
+extern void susfs_try_umount(uid_t uid);
+#endif // #ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
 
 static bool ksu_kernel_umount_enabled = true;
 
@@ -104,77 +100,16 @@ static void ksu_try_umount(const char *mnt, int flags)
 }
 
 #ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
-extern bool susfs_is_mnt_devname_ksu(struct path *path);
-#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG
-extern bool susfs_is_log_enabled __read_mostly;
+// fs/susfs.c calls this for its try_umount list
+void try_umount(const char *mnt, int flags)
+{
+	ksu_try_umount(mnt, flags);
+}
 #endif
 
-static bool susfs_should_umount(struct path *path)
-{
-	if (!path)
-		return false;
-
-	if (current->nsproxy->mnt_ns == init_nsproxy.mnt_ns) {
-		pr_info("ignore global mnt namespace process: %d\n",
-			current_uid().val);
-		return false;
-	}
-
-	return susfs_is_mnt_devname_ksu(path);
-}
-
-// Called from fs/susfs.c (susfs_try_umount) and susfs_try_umount_all() below
-void try_umount(const char *mnt, bool check_mnt, int flags, uid_t uid)
-{
-	struct path path;
-	int err = kern_path(mnt, 0, &path);
-
-	if (err)
-		return;
-
-	if (path.dentry != path.mnt->mnt_root) {
-		// not a root mountpoint, maybe umounted by others already.
-		path_put(&path);
-		return;
-	}
-
-	// we are only interested in some specific mounts
-	if (check_mnt && !susfs_should_umount(&path)) {
-		path_put(&path);
-		return;
-	}
-
-#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG
-	if (susfs_is_log_enabled)
-		pr_info("susfs: umounting '%s' for uid: %d\n", mnt, uid);
-#endif
-
-	ksu_umount_mnt(mnt, &path, flags);
-}
-
-// Used by fs/namespace.c (CMD_SUSFS_RUN_UMOUNT_FOR_CURRENT_MNT_NS)
-void susfs_try_umount_all(uid_t uid)
-{
-	susfs_try_umount(uid);
-	/* Legacy (overlay) KSU mounts */
-	try_umount("/odm", true, 0, uid);
-	try_umount("/system", true, 0, uid);
-	try_umount("/system_ext", true, 0, uid);
-	try_umount("/vendor", true, 0, uid);
-	try_umount("/product", true, 0, uid);
-	// '/data/adb/modules' is a loop device whose dev_name can't be
-	// checked, so skip the check and just umount it if it is a mountpoint.
-	try_umount("/data/adb/modules", false, MNT_DETACH, uid);
-	/* Legacy KSU and magic mount KSU */
-	try_umount("/debug_ramdisk", true, MNT_DETACH, uid);
-}
-#endif // CONFIG_KSU_SUSFS_TRY_UMOUNT
 
 struct umount_tw {
 	struct callback_head cb;
-#ifdef CONFIG_KSU_SUSFS
-	uid_t uid;
-#endif
 };
 
 static void umount_tw_func(struct callback_head *cb)
@@ -183,9 +118,10 @@ static void umount_tw_func(struct callback_head *cb)
 	const struct cred *saved = override_creds(ksu_cred);
 
 #ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
-	// susfs come first, then the KSU mount list (reverse mount order)
-	susfs_try_umount(tw->uid);
-#endif
+	// susfs try_umount paths go prior to ksu's default umount paths
+	susfs_try_umount(current_uid().val);
+#endif // #ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
+
     struct mount_entry *entry;
     down_read(&mount_list_lock);
     list_for_each_entry(entry, &mount_list, list) {
@@ -202,9 +138,6 @@ static void umount_tw_func(struct callback_head *cb)
 int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 {
 	struct umount_tw *tw;
-#ifdef CONFIG_KSU_SUSFS
-	bool force_umount = false;
-#endif
 
 	// if there isn't any module mounted, just ignore it!
 	if (!ksu_module_mounted) {
@@ -219,16 +152,6 @@ int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 		return 0;
 	}
 
-#ifdef CONFIG_KSU_SUSFS
-	// some system uid forked from zygote (e.g. system_server): only umount
-	// when the user opted in via /data/adb/susfs_umount_for_zygote_system_process
-	if (new_uid >= 1000 && new_uid < 10000 &&
-	    susfs_is_zygote_cred(current_cred())) {
-		if (ksu_is_allow_uid(new_uid))
-			return 0;
-		force_umount = susfs_is_system_process_umount_enabled();
-	}
-#endif
 
 	// There are 6 scenarios:
 	// 1. Normal app: zygote -> appuid
@@ -237,9 +160,6 @@ int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 	// 4. Webview zygote forked from zygote: zygote -> webview_zygote
 	// 5. Isolated process forked from app zygote: appuid -> isolated_process (already handled by 3)
 	// 6. Isolated process forked from webview zygote (already handled by 4)
-#ifdef CONFIG_KSU_SUSFS
-	if (!force_umount)
-#endif
 	{
 		if (!is_appuid(new_uid) && new_uid != WEBVIEW_ZYGOTE_UID && !is_isolated_process(new_uid)) {
 			return 0;
@@ -254,11 +174,7 @@ int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 	// because some su apps may setuid to untrusted_app but they are in global mount namespace
 	// when we umount for such process, that is a disaster!
 	// also handle case 4 and 5
-#ifdef CONFIG_KSU_SUSFS
-	bool is_zygote_child = susfs_is_zygote_cred(current_cred());
-#else
 	bool is_zygote_child = is_zygote(current_cred());
-#endif
 	if (!is_zygote_child) {
 		pr_info("handle umount ignore non zygote child: %d\n", current->pid);
 		return 0;
@@ -266,22 +182,12 @@ int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 	// umount the target mnt
 	pr_info("handle umount for uid: %d, pid: %d\n", new_uid, current->pid);
 
-#ifdef CONFIG_KSU_SUSFS
-	// mark this proc so susfs hides itself from it, then run sus_path loop
-	susfs_set_current_non_root_user_app_proc();
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	susfs_run_sus_path_loop(new_uid);
-#endif
-#endif
 
 	tw = kzalloc(sizeof(*tw), GFP_ATOMIC);
 	if (!tw)
 		return 0;
 
 	tw->cb.func = umount_tw_func;
-#ifdef CONFIG_KSU_SUSFS
-	tw->uid = new_uid;
-#endif
 
 	int err = task_work_add(current, &tw->cb, TWA_RESUME);
 	if (err) {

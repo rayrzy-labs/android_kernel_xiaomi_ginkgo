@@ -37,6 +37,16 @@
 #include <linux/user_namespace.h>
 #include "internal.h"
 
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#endif // #ifdef CONFIG_KSU_SUSFS
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+extern bool susfs_is_current_ksu_domain(void);
+extern bool susfs_is_sdcard_android_data_decrypted;
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+
+
 
 static LIST_HEAD(super_blocks);
 static DEFINE_SPINLOCK(sb_lock);
@@ -970,6 +980,15 @@ int get_anon_bdev(dev_t *p)
 	int dev;
 	int error;
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	if (!READ_ONCE(susfs_is_sdcard_android_data_decrypted) && susfs_is_current_ksu_domain()) {
+		dev = ida_simple_get(&unnamed_dev_ida, DEFAULT_KSU_MNT_MINOR_DEV, 1 << MINORBITS, GFP_ATOMIC);
+		if (dev < 0)
+			return dev == -ENOSPC ? -EMFILE : dev;
+		*p = MKDEV(0, dev);
+		return 0;
+	}
+#endif
  retry:
 	if (ida_pre_get(&unnamed_dev_ida, GFP_ATOMIC) == 0)
 		return -ENOMEM;

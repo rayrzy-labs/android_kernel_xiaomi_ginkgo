@@ -50,9 +50,6 @@ kernelsu-objs += supercall/supercall.o
 
 kernelsu-objs += feature/adb_root.o
 kernelsu-objs += feature/selinux_hide.o
-ifeq ($(CONFIG_KSU_SUSFS),y)
-kernelsu-objs += feature/susfs_compat.o
-endif
 
 ifdef KBUILD_EXTMOD
 ifeq ($(CONFIG_KSU_DISABLE_MANAGER),y)
@@ -393,5 +390,17 @@ ccflags-y += -DEXPECTED_MANAGER_HASH=\"$(KSU_NEXT_MANAGER_HASH)\"
 
 ccflags-y += -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes
 ccflags-y += -Wno-declaration-after-statement -Wno-unused-function -Wno-unused-variable
+
+# Keep a new line here!! Because someone may append config
+
+## For susfs stuff ##
+ifeq ($(CONFIG_KSU_SUSFS), y)
+ifeq ($(shell test -e $(srctree)/fs/susfs.c; echo $$?),0)
+$(eval SUSFS_VERSION=$(shell cat $(srctree)/include/linux/susfs.h | grep -E '^#define SUSFS_VERSION' | cut -d' ' -f3 | sed 's/"//g'))
+$(info -- SUSFS_VERSION: $(SUSFS_VERSION))
+else
+$(error -- CONFIG_KSU_SUSFS is enabled but susfs is not integrated in your kernel. Read: https://gitlab.com/simonpunk/susfs4ksu)
+endif
+endif
 
 # Keep a new line here!! Because someone may append config

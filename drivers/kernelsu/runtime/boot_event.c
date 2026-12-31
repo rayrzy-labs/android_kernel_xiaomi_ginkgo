@@ -5,7 +5,6 @@
 #include <linux/workqueue.h>
 
 #include "feature/selinux_hide.h"
-#include "feature/susfs_compat.h"
 
 #include "policy/allowlist.h"
 #include "klog.h" // IWYU pragma: keep
@@ -65,7 +64,6 @@ void on_post_fs_data(void)
 	done = true;
 	pr_info("on_post_fs_data!\n");
 
-	susfs_on_post_fs_data();
 	ksu_load_allow_list();
 	ksu_observer_init();
 	/* After the observer is up, so a ksud install can't slip in between. */
