@@ -9,7 +9,7 @@ fi
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 export TZ=Asia/Jakarta
 BUILD_DATE="$(date +"%Y%m%d-%H%M")"
-ZIPNAME="Neophyte-Silent-Q-Ginkgo-${BUILD_DATE}.zip"
+ZIPNAME="Kurogane-Q-Ginkgo-${BUILD_DATE}.zip"
 LOG_FILE="log-${BUILD_DATE}.txt"
 TC_DIR="$(pwd)/../tc/"
 # AOSP Clang from the official AOSP prebuilts repo, pinned to Clang 17.0.4
@@ -47,7 +47,7 @@ tg_file() {
 curl -fsS -X POST "${API_URL}/sendDocument" \
 -F chat_id="${CHAT_ID}" \
 -F document=@"$1" \
--F caption="$2" > /dev/null
+--form-string caption="$2" > /dev/null
 }
 
 for cmd in curl git make tar zip; do
@@ -155,6 +155,17 @@ tg_msg "❌ <b>Copying kernel images failed</b>"
 exit 1
 }
 
+# Auto changelog: commit subjects since the last successful build (max 10)
+LAST_FILE="$(git rev-parse --git-dir)/last_build_commit"
+LAST="$(cat "$LAST_FILE" 2>/dev/null)"
+RANGE="HEAD"
+if [ -n "$LAST" ] && git merge-base --is-ancestor "$LAST" HEAD 2>/dev/null; then
+RANGE="$LAST..HEAD"
+fi
+CHANGELOG="$(git log --no-merges -n 10 --pretty='- %s' "$RANGE")"
+[ -n "$CHANGELOG" ] || CHANGELOG="- Rebuild with no changes"
+printf '%s\n' "$CHANGELOG" > "$AK3_DIR/changelog.txt"
+
 OUT_ZIP="$(pwd)/$ZIPNAME"
 (cd "$AK3_DIR" && zip -r9 "$OUT_ZIP" * -x '*.git*' README.md '*placeholder') || {
 tg_msg "❌ <b>Zipping failed</b>"
@@ -162,12 +173,23 @@ exit 1
 }
 
 # ===== SEND ZIP =====
-tg_file "$ZIPNAME" "📦 Kernel Build Finished
+CAPTION="📦 Kurogane 黒鉄
 ⏱ Time: $((SECONDS / 60))m $((SECONDS % 60))s"
+[ -n "$CHANGELOG" ] && CAPTION+="
+
+Changelog:
+$CHANGELOG"
+# Telegram limits captions to 1024 characters
+tg_file "$ZIPNAME" "${CAPTION:0:1024}"
+
+if [ -n "$CHANGELOG" ]; then
+printf '\nChangelog:\n%s\n' "$CHANGELOG"
+fi
 
 # ===== SEND LOG =====
 tg_file "$LOG_FILE" "✅ Build Success - ${BUILD_DATE} WIB"
 
+git rev-parse HEAD > "$LAST_FILE"
 rm -rf out/arch/arm64/boot
 else
 tg_msg "❌ <b>Build Failed</b>"
